@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import streamlit as st
-import tensorflow as tf
 
 st.set_page_config(page_title="ECG Heartbeat Predictor", layout="centered")
 
@@ -18,11 +17,22 @@ CLASS_NAMES = [
 
 
 @st.cache_resource
-def load_model():
-    return tf.keras.models.load_model("ecg_ann_model.keras")
+def load_weights():
+    data = np.load("ecg_weights.npz")
+    return [data[f"arr_{i}"] for i in range(6)]
 
 
-model = load_model()
+weights = load_weights()
+
+
+def predict_ecg(X_in, w):
+    w1, b1, w2, b2, w3, b3 = w
+    h1 = np.maximum(0.0, X_in @ w1 + b1)
+    h2 = np.maximum(0.0, h1 @ w2 + b2)
+    logits = h2 @ w3 + b3
+    logits = logits - np.max(logits, axis=1, keepdims=True)
+    exp_l = np.exp(logits)
+    return exp_l / np.sum(exp_l, axis=1, keepdims=True)
 
 
 def preprocess_rows(arr):
@@ -73,7 +83,7 @@ if st.button("Predict Heartbeat", type="primary"):
             st.warning("Upload an ECG file or paste ECG values first.")
         else:
             X_in = preprocess_rows(arr)
-            probs = model.predict(X_in, verbose=0)
+            probs = predict_ecg(X_in, weights)
             preds = np.argmax(probs, axis=1)
 
             for i, (cls_id, prob_vec) in enumerate(zip(preds, probs), start=1):
